@@ -903,12 +903,18 @@ function App() {
                             </div>
                           )}
                        </div>
-                       <div className="p-5">
-                          <div className="flex justify-between items-center mb-4">
-                            <span className="text-[10px] font-black uppercase text-indigo-500 bg-indigo-50 px-3 py-1 rounded-full">{p.videoCount} LECTURES</span>
-                            {progressData[p.id]?.watched && p.videoCount > 0 && <span className="text-[10px] font-black text-emerald-500">{Math.min(100, Math.round((progressData[p.id].watched.length / p.videoCount) * 100))}% COMPLETE</span>}
+                       <div className="p-3.5 md:p-5">
+                          <div className="flex items-center justify-between gap-1.5 mb-2.5 md:mb-3 flex-wrap">
+                            <span className="text-[9px] md:text-[10px] font-black uppercase tracking-wide text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                              {p.videoCount} {p.videoCount === 1 ? 'LECTURE' : 'LECTURES'}
+                            </span>
+                            {progressData[p.id]?.watched && progressData[p.id].watched.length > 0 && p.videoCount > 0 && (
+                              <span className="text-[9px] md:text-[10px] font-black uppercase tracking-wide text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full whitespace-nowrap">
+                                {Math.min(100, Math.round((progressData[p.id].watched.length / p.videoCount) * 100))}% DONE
+                              </span>
+                            )}
                           </div>
-                          <h4 className="font-black text-lg group-hover:text-indigo-500 transition-colors line-clamp-2 leading-tight">{p.title}</h4>
+                          <h4 className="font-black text-sm md:text-lg group-hover:text-indigo-500 transition-colors line-clamp-2 leading-snug">{p.title}</h4>
                        </div>
                     </div>
                   ))}
