@@ -1124,6 +1124,7 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
     let timeout: any = null;
     let saveInterval: number | null = null;
     let cancelled = false;
+    let shouldBePlaying = true;
 
     const readSavedTimestamp = (videoId: string): number => {
       try {
@@ -1226,9 +1227,15 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
             }
           },
           onStateChange: (event: any) => {
-            if (event.data === 2) {
+            if (event.data === 1 || event.data === 3) {
+              shouldBePlaying = true;
+            } else if (event.data === 2) {
+              if (document.visibilityState === 'visible') {
+                shouldBePlaying = false;
+              }
               flushCurrentTime();
             } else if (event.data === 0) {
+              shouldBePlaying = false;
               writeSavedTimestamp(activeVideo.id, 0);
               onCompleteRef.current(activeVideo.id);
             }
@@ -1251,13 +1258,27 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
     };
 
     const handleBeforeUnload = () => flushCurrentTime();
+    const handleVisibilityResume = () => {
+      if (document.visibilityState === 'visible' && shouldBePlaying && internalPlayer) {
+        try {
+          const state = internalPlayer.getPlayerState?.();
+          if (state !== 1 && state !== 3) {
+            internalPlayer.playVideo?.();
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    };
     window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('visibilitychange', handleVisibilityResume);
 
     initPlayer();
 
     return () => {
       cancelled = true;
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityResume);
       if (timeout) clearTimeout(timeout);
       if (saveInterval) window.clearInterval(saveInterval);
       flushCurrentTime();
