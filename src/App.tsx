@@ -1,21 +1,132 @@
-import { useState, useEffect, useRef } from 'react';
-import { Play, Menu, Search, Bell, GraduationCap, ArrowLeft, User, CheckCircle2, LogOut, X, Plus, Trash2, Edit2, Database, ExternalLink } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { Play, Menu, Search, Bell, GraduationCap, ArrowLeft, User, CheckCircle2, LogOut, X } from 'lucide-react';
 import clsx from 'clsx';
 import { Channel, Playlist, Video, channelsData } from './data';
 import { motion, AnimatePresence } from 'framer-motion';
 import { loginWithGoogle, auth, db, logoutUser } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, query, updateDoc, doc } from 'firebase/firestore';
 
-const ADMIN_EMAIL = "ahireom30@gmail.com";
+const AdminPanel = lazy(() => import('./AdminPanel'));
+
+type SyncedPlaylistData = {
+  id: string;
+  thumbnail: string;
+  videoCount: number;
+  videos: Video[];
+};
+
+type SyncNotification = {
+  id: string;
+  title: string;
+  desc: string;
+  time: string;
+  channelId?: string;
+  playlistId?: string;
+};
+
+const PLAYLIST_ID_ALIASES: Record<string, string> = {
+  PLxCzCOWd7aiGz9donjtcDlaQEbaIu9viy: "PLxCzCOWd7aiGz9donHRrE9I3Mwn6XdP8p",
+};
+
+function playlistsDiffer(a: Playlist, b: Playlist): boolean {
+  if (a.id !== b.id || a.videoCount !== b.videoCount || a.thumbnail !== b.thumbnail) return true;
+  if (a.videos.length !== b.videos.length) return true;
+  for (let i = 0; i < a.videos.length; i++) {
+    const va = a.videos[i];
+    const vb = b.videos[i];
+    if (va.id !== vb.id || va.title !== vb.title || va.duration !== vb.duration || va.thumbnail !== vb.thumbnail) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function reconcileWithDefaultCatalog(firestoreChannels: Channel[]): Channel[] {
+  if (firestoreChannels.length === 0) return channelsData;
+
+  const result = firestoreChannels.map((ch) => {
+    const defaultCh = channelsData.find(
+      (d) => d.id === ch.id || d.name.toLowerCase().trim() === ch.name.toLowerCase().trim()
+    );
+    if (!defaultCh) return ch;
+
+    const existingIds = new Set(
+      ch.playlists.map((p) => PLAYLIST_ID_ALIASES[p.id] || p.id)
+    );
+    const missingPlaylists = defaultCh.playlists.filter(
+      (dp) => !existingIds.has(PLAYLIST_ID_ALIASES[dp.id] || dp.id)
+    );
+
+    const mergedChannel = {
+      ...ch,
+      youtubeChannelHandle: ch.youtubeChannelHandle || defaultCh.youtubeChannelHandle,
+    };
+
+    if (missingPlaylists.length === 0) return mergedChannel;
+    return {
+      ...mergedChannel,
+      playlists: [...ch.playlists, ...missingPlaylists],
+    };
+  });
+
+  for (const defaultCh of channelsData) {
+    const exists = result.some(
+      (ch) => ch.id === defaultCh.id || ch.name.toLowerCase().trim() === defaultCh.name.toLowerCase().trim()
+    );
+    if (!exists) result.push(defaultCh);
+  }
+
+  return result;
+}
+
+function mergeChannelsWithSynced(
+  sourceChannels: Channel[],
+  syncedMap: Record<string, SyncedPlaylistData>
+): Channel[] {
+  return sourceChannels.map((channel) => ({
+    ...channel,
+    playlists: channel.playlists.map((pl) => {
+      const resolvedId = PLAYLIST_ID_ALIASES[pl.id] || pl.id;
+      const live = syncedMap[pl.id] || syncedMap[resolvedId];
+      if (!live || !live.videos || live.videos.length === 0) return pl;
+      return {
+        ...pl,
+        id: live.id || resolvedId,
+        thumbnail: live.thumbnail || pl.thumbnail,
+        videoCount: live.videos.length,
+        videos: live.videos,
+      };
+    }),
+  }));
+}
 
 function App() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
   const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
-  const [isAdminMode, setIsAdminMode] = useState(false);
+  const [isAdminMode, setIsAdminMode] = useState(() => {
+    try {
+      return Boolean(sessionStorage.getItem('nimcet_console_token'));
+    } catch {
+      return false;
+    }
+  });
+  const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminLoginError, setAdminLoginError] = useState('');
+  const [isAdminLoggingIn, setIsAdminLoggingIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const logoTapTimestampsRef = useRef<number[]>([]);
+  const [notifications, setNotifications] = useState<SyncNotification[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const syncedMapRef = useRef<Record<string, SyncedPlaylistData>>({});
+  const rawFirestoreChannelsRef = useRef<Channel[]>([]);
+  const reconciledChannelsRef = useRef<Channel[]>([]);
+  const lastSyncTimestampRef = useRef<number>(0);
+  const isSyncingRef = useRef<boolean>(false);
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('theme') === 'dark';
@@ -33,26 +144,229 @@ function App() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
 
-  // Sync with Firestore
+  const syncActiveSelections = useCallback((updatedChannels: Channel[]) => {
+    setActiveChannel((prevChannel) => {
+      if (!prevChannel) {
+        if (updatedChannels.length === 0) return null;
+        return updatedChannels.find((c) => c.name.toLowerCase().includes("pw nimcet")) || updatedChannels[0];
+      }
+      return updatedChannels.find((c) => c.id === prevChannel.id) || prevChannel;
+    });
+
+    setActivePlaylist((prevPlaylist) => {
+      if (!prevPlaylist) return null;
+      const resolvedPrevId = PLAYLIST_ID_ALIASES[prevPlaylist.id] || prevPlaylist.id;
+      for (const ch of updatedChannels) {
+        const found = ch.playlists.find((p) => p.id === prevPlaylist.id || p.id === resolvedPrevId);
+        if (found) return found;
+      }
+      return prevPlaylist;
+    });
+
+    setActiveVideo((prevVideo) => {
+      if (!prevVideo) return null;
+      for (const ch of updatedChannels) {
+        for (const pl of ch.playlists) {
+          const found = pl.videos.find((v) => v.id === prevVideo.id);
+          if (found) return found;
+        }
+      }
+      return prevVideo;
+    });
+  }, []);
+
+  const syncPlaylistsFromYouTube = useCallback(async (sourceList?: Channel[], forceRefresh = false) => {
+    const baseChannels = sourceList && sourceList.length > 0 ? sourceList : reconciledChannelsRef.current;
+    if (!baseChannels || baseChannels.length === 0 || isSyncingRef.current) return;
+
+    const now = Date.now();
+    if (!forceRefresh && now - lastSyncTimestampRef.current < 45_000) return;
+
+    const playlistIds: string[] = [];
+    const channelHandles: string[] = [];
+    baseChannels.forEach((ch) => {
+      if (ch.youtubeChannelHandle) {
+        channelHandles.push(ch.youtubeChannelHandle);
+      }
+      ch.playlists.forEach((pl) => {
+        playlistIds.push(pl.id);
+      });
+    });
+    if (playlistIds.length === 0 && channelHandles.length === 0) return;
+
+    isSyncingRef.current = true;
+
+    try {
+      const response = await fetch("/api/sync-playlists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playlistIds, channelHandles, refresh: forceRefresh }),
+      });
+      if (!response.ok) return;
+
+      const payload = await response.json();
+      const incoming: Record<string, SyncedPlaylistData> = payload?.playlists || {};
+      const discoveredByHandle: Record<string, Array<{ id: string; title: string }>> =
+        payload?.channelPlaylists || {};
+      if (Object.keys(incoming).length === 0 && Object.keys(discoveredByHandle).length === 0) return;
+
+      syncedMapRef.current = { ...syncedMapRef.current, ...incoming };
+      lastSyncTimestampRef.current = Date.now();
+
+      const expandedBase = baseChannels.map((ch) => {
+        if (!ch.youtubeChannelHandle) return ch;
+        const discovered = discoveredByHandle[ch.youtubeChannelHandle] || [];
+        if (discovered.length === 0) return ch;
+        const existingIds = new Set(ch.playlists.map((p) => PLAYLIST_ID_ALIASES[p.id] || p.id));
+        const newPlaylists: Playlist[] = discovered
+          .filter((item) => !existingIds.has(item.id))
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            thumbnail: incoming[item.id]?.thumbnail || "https://i.ytimg.com/vi/default/hqdefault.jpg",
+            videoCount: incoming[item.id]?.videoCount || 0,
+            videos: incoming[item.id]?.videos || [],
+          }));
+        if (newPlaylists.length === 0) return ch;
+        return {
+          ...ch,
+          playlists: [...ch.playlists, ...newPlaylists],
+        };
+      });
+
+      reconciledChannelsRef.current = expandedBase;
+      const merged = mergeChannelsWithSynced(expandedBase, syncedMapRef.current);
+
+      // Detect newly added or updated playlists compared to currently displayed channels
+      setChannels((prevChannels) => {
+        const baseline = prevChannels.length > 0 ? prevChannels : baseChannels;
+        const newAlerts: SyncNotification[] = [];
+
+        merged.forEach((nextCh) => {
+          const prevCh = baseline.find((c) => c.id === nextCh.id);
+          nextCh.playlists.forEach((nextPl) => {
+            const resolvedId = PLAYLIST_ID_ALIASES[nextPl.id] || nextPl.id;
+            const prevPl = prevCh?.playlists.find(
+              (p) => p.id === nextPl.id || (PLAYLIST_ID_ALIASES[p.id] || p.id) === resolvedId
+            );
+            if (!prevPl) return;
+
+            const prevVideoIds = new Set(prevPl.videos.map((v) => v.id));
+            const addedVideos = nextPl.videos.filter((v) => !prevVideoIds.has(v.id));
+
+            if (addedVideos.length > 0) {
+              newAlerts.push({
+                id: `${nextPl.id}-${Date.now()}`,
+                title: `${addedVideos.length} New ${addedVideos.length === 1 ? "Video" : "Videos"} Added`,
+                desc: `${nextPl.title}: "${addedVideos[addedVideos.length - 1].title}"`,
+                time: "Just now",
+                channelId: nextCh.id,
+                playlistId: nextPl.id,
+              });
+            } else if (playlistsDiffer(prevPl, nextPl)) {
+              newAlerts.push({
+                id: `${nextPl.id}-${Date.now()}`,
+                title: "Playlist Updated",
+                desc: `${nextPl.title} synced with YouTube (${nextPl.videoCount} videos)`,
+                time: "Just now",
+                channelId: nextCh.id,
+                playlistId: nextPl.id,
+              });
+            }
+          });
+        });
+
+        if (newAlerts.length > 0) {
+          setNotifications((prev) => [...newAlerts, ...prev].slice(0, 15));
+          setUnreadNotifications((count) => count + newAlerts.length);
+        }
+
+        return merged;
+      });
+
+      syncActiveSelections(merged);
+
+      // Persist changes back to Firestore if user is authenticated and rules permit
+      if (auth.currentUser) {
+        for (let i = 0; i < merged.length; i++) {
+          const nextCh = merged[i];
+          const rawCh = rawFirestoreChannelsRef.current.find((c) => c.id === nextCh.id);
+          if (!rawCh || rawCh.id.startsWith("local-")) continue;
+
+          const hasChanges =
+            nextCh.playlists.length !== rawCh.playlists.length ||
+            nextCh.playlists.some((pl, idx) => !rawCh.playlists[idx] || playlistsDiffer(rawCh.playlists[idx], pl));
+
+          if (hasChanges) {
+            try {
+              await updateDoc(doc(db, "channels", nextCh.id), { playlists: nextCh.playlists });
+            } catch {
+              // Ignore if Firestore rules disallow client writes; live state is already updated
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error("YouTube auto-sync failed:", err);
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [syncActiveSelections]);
+
+  // Sync with Firestore + auto-sync live YouTube changes
   useEffect(() => {
     const q = query(collection(db, "channels"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Channel));
-      setChannels(docs);
-      
-      // Keep activeChannel in sync if it's already selected
-      if (activeChannel) {
-        const updated = docs.find(c => c.id === activeChannel.id);
-        if (updated) setActiveChannel(updated);
-      } else if (docs.length > 0 && !activeChannel) {
-        // Priority to PW NIMCET on initial load
-        const pwChannel = docs.find(c => c.name.toLowerCase().includes("pw nimcet")) || docs[0];
-        setActiveChannel(pwChannel);
+    let initialSyncTriggered = false;
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Channel));
+        rawFirestoreChannelsRef.current = docs;
+        const baseDocs = reconcileWithDefaultCatalog(docs);
+        reconciledChannelsRef.current = baseDocs;
+
+        const merged = mergeChannelsWithSynced(baseDocs, syncedMapRef.current);
+        setChannels(merged);
+        syncActiveSelections(merged);
+        setIsLoading(false);
+
+        if (!initialSyncTriggered && baseDocs.length > 0) {
+          initialSyncTriggered = true;
+          void syncPlaylistsFromYouTube(baseDocs, false);
+        }
+      },
+      () => {
+        rawFirestoreChannelsRef.current = [];
+        reconciledChannelsRef.current = channelsData;
+        const merged = mergeChannelsWithSynced(channelsData, syncedMapRef.current);
+        setChannels(merged);
+        syncActiveSelections(merged);
+        setIsLoading(false);
+        if (!initialSyncTriggered) {
+          initialSyncTriggered = true;
+          void syncPlaylistsFromYouTube(channelsData, false);
+        }
       }
-      setIsLoading(false);
-    });
-    return () => unsubscribe();
-  }, [activeChannel?.id]);
+    );
+
+    const intervalId = window.setInterval(() => {
+      void syncPlaylistsFromYouTube(undefined, false);
+    }, 3 * 60 * 1000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void syncPlaylistsFromYouTube(undefined, false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [syncActiveSelections, syncPlaylistsFromYouTube]);
 
   // Sync with real Firebase state
   useEffect(() => {
@@ -186,7 +500,74 @@ function App() {
     }
   };
 
+  const openAdminPromptOrConsole = useCallback(() => {
+    try {
+      if (sessionStorage.getItem('nimcet_console_token')) {
+        setIsAdminMode(true);
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setAdminLoginError('');
+    setIsAdminLoginOpen(true);
+  }, []);
+
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminLoginError('');
+    setIsAdminLoggingIn(true);
+    try {
+      const res = await fetch('/api/admin-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: adminUsername, password: adminPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setAdminLoginError(data?.error || 'Invalid credentials');
+        return;
+      }
+      try {
+        if (data.token) sessionStorage.setItem('nimcet_console_token', data.token);
+      } catch {
+        // Ignore storage errors
+      }
+      setAdminUsername('');
+      setAdminPassword('');
+      setIsAdminLoginOpen(false);
+      setIsAdminMode(true);
+    } catch {
+      setAdminLoginError('Unable to reach server. Please try again.');
+    } finally {
+      setIsAdminLoggingIn(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        openAdminPromptOrConsole();
+      } else if (e.key === 'Escape') {
+        setIsAdminLoginOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [openAdminPromptOrConsole]);
+
   const resetToHome = () => {
+    const now = Date.now();
+    const recentTaps = [...logoTapTimestampsRef.current.filter((t) => now - t < 2000), now];
+    logoTapTimestampsRef.current = recentTaps;
+
+    if (recentTaps.length >= 5) {
+      logoTapTimestampsRef.current = [];
+      openAdminPromptOrConsole();
+      return;
+    }
+
     setActivePlaylist(null);
     setActiveVideo(null);
     setIsAdminMode(false);
@@ -307,9 +688,11 @@ function App() {
           </button>
           
           <div className="relative">
-            <button onClick={() => setIsNotificationsOpen(!isNotificationsOpen)} className={clsx("p-2 rounded-full transition-colors relative", isNotificationsOpen ? "bg-indigo-50 dark:bg-indigo-900/40 text-indigo-500" : "hover:bg-slate-200 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400")}>
+            <button onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setUnreadNotifications(0); }} className={clsx("p-2 rounded-full transition-colors relative", isNotificationsOpen ? "bg-indigo-50 dark:bg-indigo-900/40 text-indigo-500" : "hover:bg-slate-200 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400")}>
               <Bell size={20} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full border border-white dark:border-[#141621]"></span>
+              {unreadNotifications > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full border border-white dark:border-[#141621]"></span>
+              )}
             </button>
             <AnimatePresence>
               {isNotificationsOpen && (
@@ -318,24 +701,45 @@ function App() {
                   <motion.div initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.95 }} className="absolute right-0 mt-3 w-80 bg-white dark:bg-[#1a1c29] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden">
                     <div className="p-4 border-b border-slate-100 dark:border-white/5 flex items-center justify-between">
                       <h3 className="font-bold">Notifications</h3>
-                      <span className="text-[10px] bg-indigo-500 text-white px-2 py-0.5 rounded-full">3 New</span>
+                      {notifications.length > 0 && (
+                        <span className="text-[10px] bg-indigo-500 text-white px-2 py-0.5 rounded-full">{notifications.length} New</span>
+                      )}
                     </div>
                     <div className="max-h-96 overflow-y-auto">
-                      {[
-                        { title: "New Lecture Added", desc: "Binary Tree Traversal added to DSA Playlist", time: "2h ago", icon: <Play className="w-4 h-4 text-indigo-500" /> },
-                        { title: "Progress Milestone", desc: "You completed 50% of DBMS course!", time: "5h ago", icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" /> },
-                        { title: "NIMCET Update", desc: "New mock test available for Sunday", time: "1d ago", icon: <GraduationCap className="w-4 h-4 text-amber-500" /> }
-                      ].map((n, i) => (
-                        <div key={i} className="p-4 hover:bg-slate-50 dark:hover:bg-white/5 border-b border-slate-100 dark:border-white/5 last:border-0 cursor-pointer">
-                          <div className="flex gap-3">
-                            <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center flex-shrink-0">{n.icon}</div>
-                            <div>
-                               <p className="text-sm font-bold mb-0.5">{n.title}</p>
-                               <p className="text-xs text-slate-500">{n.desc}</p>
+                      {notifications.length > 0 ? (
+                        notifications.map((n) => (
+                          <div
+                            key={n.id}
+                            onClick={() => {
+                              if (n.channelId && n.playlistId) {
+                                const ch = channels.find((c) => c.id === n.channelId);
+                                const pl = ch?.playlists.find((p) => p.id === n.playlistId);
+                                if (ch && pl) {
+                                  setActiveChannel(ch);
+                                  setActivePlaylist(pl);
+                                  setActiveVideo(null);
+                                  setIsNotificationsOpen(false);
+                                }
+                              }
+                            }}
+                            className="p-4 hover:bg-slate-50 dark:hover:bg-white/5 border-b border-slate-100 dark:border-white/5 last:border-0 cursor-pointer"
+                          >
+                            <div className="flex gap-3">
+                              <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center flex-shrink-0">
+                                <Play className="w-4 h-4 text-indigo-500" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold mb-0.5">{n.title}</p>
+                                <p className="text-xs text-slate-500 line-clamp-2">{n.desc}</p>
+                              </div>
                             </div>
                           </div>
+                        ))
+                      ) : (
+                        <div className="p-6 text-center text-xs text-slate-500">
+                          No new updates right now.
                         </div>
-                      ))}
+                      )}
                     </div>
                   </motion.div>
                 </>
@@ -360,12 +764,7 @@ function App() {
                         </div>
                     </div>
                     <div className="p-2 space-y-1">
-                      {user?.email?.toLowerCase().trim() === ADMIN_EMAIL.toLowerCase().trim() && (
-                        <button onClick={() => { setIsAdminMode(true); setIsProfileOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-xl transition-all">
-                          <Edit2 size={16} /> Admin Dashboard
-                        </button>
-                      )}
-                      <button onClick={async () => { await logoutUser(); localStorage.removeItem('nimcet_user_v1'); setUser(null); setIsProfileOpen(false); setIsAuthModalOpen(true); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all">
+                      <button onClick={async () => { await logoutUser(); localStorage.removeItem('nimcet_user_v1'); try { sessionStorage.removeItem('nimcet_console_token'); } catch {} setUser(null); setIsAdminMode(false); setIsProfileOpen(false); setIsAuthModalOpen(true); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-all">
                         <LogOut size={16} /> Logout
                       </button>
                     </div>
@@ -386,7 +785,7 @@ function App() {
           <nav className="flex-1 space-y-1 px-3">
             {channels.map(channel => (
               <button key={channel.id} onClick={() => { setActiveChannel(channel); setActivePlaylist(null); setActiveVideo(null); }} className={clsx("w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all", activeChannel?.id === channel.id ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-white/5")}>
-                <img src={channel.icon} alt="" className="w-8 h-8 rounded-full" />
+                <img src={channel.icon} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full object-cover" />
                 <span className="text-sm font-bold truncate">{channel.name}</span>
               </button>
             ))}
@@ -396,7 +795,16 @@ function App() {
         {/* Main Content */}
         <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-[#0a0c14] relative">
           {isAdminMode ? (
-            <AdminPanel onExit={() => setIsAdminMode(false)} channels={channels} />
+            <Suspense fallback={<div className="p-12 text-center text-sm font-bold text-slate-400">Loading console...</div>}>
+              <AdminPanel
+                onExit={() => {
+                  try { sessionStorage.removeItem('nimcet_console_token'); } catch {}
+                  setIsAdminMode(false);
+                }}
+                channels={channels}
+                onSyncNow={() => syncPlaylistsFromYouTube(undefined, true)}
+              />
+            </Suspense>
           ) : activeVideo && activePlaylist && activeChannel ? (
             <VideoPlayerView 
               activeVideo={activeVideo} 
@@ -462,7 +870,7 @@ function App() {
             <div className="p-6 md:p-12 max-w-7xl mx-auto">
                <div className="flex flex-col md:flex-row items-center gap-4 md:gap-6 mb-6 md:mb-10 bg-white dark:bg-[#0f111a] p-4 md:p-8 rounded-2xl md:rounded-3xl border border-slate-200 dark:border-white/5 shadow-lg relative overflow-hidden">
                   <div className="absolute top-0 right-0 w-32 h-32 md:w-48 md:h-48 bg-indigo-600 opacity-5 blur-[60px] md:blur-[80px] -mr-16 -mt-16 md:-mr-24 md:-mt-24 rounded-full" />
-                  <img src={activeChannel.icon} className="w-16 h-16 md:w-28 md:h-28 rounded-xl md:rounded-2xl shadow-md md:shadow-lg relative" alt="" />
+                  <img src={activeChannel.icon} referrerPolicy="no-referrer" className="w-16 h-16 md:w-28 md:h-28 rounded-xl md:rounded-2xl shadow-md md:shadow-lg relative object-cover" alt="" />
                   <div className="text-center md:text-left relative">
                     <h1 className="text-xl md:text-3xl font-black mb-0.5 md:mb-1 tracking-tighter">{activeChannel.name}</h1>
                     <p className="text-slate-500 dark:text-slate-400 font-bold text-[10px] md:text-sm mb-1 md:mb-2">{activeChannel.subscribers} Subscribers • {activeChannel.playlists.length} Courses</p>
@@ -479,16 +887,16 @@ function App() {
                           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20">
                              <Play size={40} className="text-white fill-white" />
                           </div>
-                          {progressData[p.id]?.watched && (
+                          {progressData[p.id]?.watched && p.videoCount > 0 && (
                             <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/40">
-                              <div className="h-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)]" style={{ width: `${(progressData[p.id].watched.length / p.videoCount) * 100}%` }} />
+                              <div className="h-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)]" style={{ width: `${Math.min(100, (progressData[p.id].watched.length / p.videoCount) * 100)}%` }} />
                             </div>
                           )}
                        </div>
                        <div className="p-5">
                           <div className="flex justify-between items-center mb-4">
                             <span className="text-[10px] font-black uppercase text-indigo-500 bg-indigo-50 px-3 py-1 rounded-full">{p.videoCount} LECTURES</span>
-                            {progressData[p.id]?.watched && <span className="text-[10px] font-black text-emerald-500">{Math.round((progressData[p.id].watched.length / p.videoCount) * 100)}% COMPLETE</span>}
+                            {progressData[p.id]?.watched && p.videoCount > 0 && <span className="text-[10px] font-black text-emerald-500">{Math.min(100, Math.round((progressData[p.id].watched.length / p.videoCount) * 100))}% COMPLETE</span>}
                           </div>
                           <h4 className="font-black text-lg group-hover:text-indigo-500 transition-colors line-clamp-2 leading-tight">{p.title}</h4>
                        </div>
@@ -555,6 +963,60 @@ function App() {
       </AnimatePresence>
 
 
+      {/* Hidden Console Sign-In Modal */}
+      <AnimatePresence>
+        {isAdminLoginOpen && (
+          <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsAdminLoginOpen(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
+            />
+            <motion.form
+              onSubmit={handleAdminLoginSubmit}
+              initial={{ scale: 0.95, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 12 }}
+              className="relative w-full max-w-sm bg-white dark:bg-[#0f111a] rounded-3xl shadow-2xl border border-slate-200 dark:border-white/10 p-8 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-black tracking-tight">Console Login</h2>
+                <button type="button" onClick={() => setIsAdminLoginOpen(false)} className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/5">
+                  <X size={18} />
+                </button>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                placeholder="Username"
+                value={adminUsername}
+                onChange={(e) => setAdminUsername(e.target.value)}
+                className="w-full bg-slate-100 dark:bg-white/5 border border-transparent focus:border-indigo-500 rounded-xl px-4 py-3 text-sm outline-none"
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                className="w-full bg-slate-100 dark:bg-white/5 border border-transparent focus:border-indigo-500 rounded-xl px-4 py-3 text-sm outline-none"
+              />
+              {adminLoginError && (
+                <p className="text-xs font-semibold text-rose-500">{adminLoginError}</p>
+              )}
+              <button
+                type="submit"
+                disabled={isAdminLoggingIn}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50"
+              >
+                {isAdminLoggingIn ? 'Verifying...' : 'Sign In'}
+              </button>
+            </motion.form>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Mobile Sidebar */}
       <AnimatePresence>
         {isMobileMenuOpen && (
@@ -568,7 +1030,7 @@ function App() {
               <div className="space-y-4 overflow-y-auto flex-1 px-4 pb-10 custom-scrollbar overflow-x-hidden">
                 {channels.map(c => (
                   <button key={c.id} onClick={() => { setActiveChannel(c); setActivePlaylist(null); setActiveVideo(null); setIsMobileMenuOpen(false); }} className={clsx("w-full flex items-center gap-4 p-4 rounded-2xl font-bold transition-all", activeChannel?.id === c.id ? "bg-indigo-600 text-white shadow-xl" : "bg-slate-50 dark:bg-white/5 text-slate-500")}>
-                    <img src={c.icon} className="w-10 h-10 rounded-full" />
+                    <img src={c.icon} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover" />
                     <span className="truncate">{c.name}</span>
                   </button>
                 ))}
@@ -577,235 +1039,6 @@ function App() {
           </>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-// ADMIN PANEL COMPONENT
-function AdminPanel({ onExit, channels }: { onExit: () => void, channels: Channel[] }) {
-  const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
-  const [isAddingChannel, setIsAddingChannel] = useState(false);
-  const [isSeeding, setIsSeeding] = useState(false);
-  const [form, setForm] = useState({ name: '', icon: '', subscribers: '', description: '', playlistTitle: '', playlistThumbnail: '', videoTitle: '', videoId: '', videoDuration: '' });
-  const seedInitialData = async () => {
-    const existingNames = new Set(channels.map(c => c.name.toLowerCase().trim()));
-    const newChannelsToSeed = channelsData.filter(c => !existingNames.has(c.name.toLowerCase().trim()));
-    
-    if (newChannelsToSeed.length === 0) return alert("Database is already up to date with initial channels!");
-    if (!confirm(`Found ${newChannelsToSeed.length} new channels to add. Continue?`)) return;
-    
-    setIsSeeding(true);
-    try {
-      const batch = writeBatch(db);
-      newChannelsToSeed.forEach((channel) => {
-        const docRef = doc(collection(db, "channels"));
-        const { id, ...data } = channel as any;
-        batch.set(docRef, data);
-      });
-      await batch.commit();
-      alert(`Successfully added ${newChannelsToSeed.length} channels!`);
-    } catch (err: any) {
-      console.error(err);
-      alert(`Seeding failed: ${err.message || 'Unknown error'}`);
-    } finally {
-      setIsSeeding(false);
-    }
-  };
-
-  const handleAddChannel = async () => {
-    if (!form.name || !form.icon) return alert("Fill mandatory fields");
-    
-    // Check for duplicate names locally first
-    const exists = channels.some(c => c.name.toLowerCase().trim() === form.name.toLowerCase().trim());
-    if (exists) return alert("A channel with this name already exists in your database!");
-
-    await addDoc(collection(db, "channels"), {
-      name: form.name,
-      icon: form.icon,
-      subscribers: form.subscribers || "0",
-      description: form.description || "",
-      playlists: []
-    });
-    setForm({ ...form, name: '', icon: '', subscribers: '', description: '' });
-    setIsAddingChannel(false);
-  };
-
-  const deleteChannel = async (id: string) => {
-    if (confirm("Delete this channel?")) await deleteDoc(doc(db, "channels", id));
-  };
-
-  const addPlaylist = async () => {
-    if (!selectedChannel || !form.playlistTitle || !form.playlistThumbnail) return alert("Playlist details required");
-    const updatedPlaylists = [
-      ...selectedChannel.playlists,
-      {
-        id: Date.now().toString(),
-        title: form.playlistTitle,
-        thumbnail: form.playlistThumbnail,
-        videoCount: 0,
-        videos: []
-      }
-    ];
-    await updateDoc(doc(db, "channels", selectedChannel.id), { playlists: updatedPlaylists });
-    setForm({ ...form, playlistTitle: '', playlistThumbnail: '' });
-    setSelectedChannel({ ...selectedChannel, playlists: updatedPlaylists } as any);
-  };
-
-  const addVideo = async (playlistId: string) => {
-    if (!selectedChannel || !form.videoTitle || !form.videoId) return alert("Video details required");
-    const updatedPlaylists = selectedChannel.playlists.map(p => {
-      if (p.id === playlistId) {
-        const newVideo = {
-          id: form.videoId,
-          title: form.videoTitle,
-          thumbnail: `https://img.youtube.com/vi/${form.videoId}/mqdefault.jpg`,
-          duration: form.videoDuration || "0:00"
-        };
-        return { ...p, videos: [...p.videos, newVideo], videoCount: p.videos.length + 1 };
-      }
-      return p;
-    });
-    await updateDoc(doc(db, "channels", selectedChannel.id), { playlists: updatedPlaylists });
-    setForm({ ...form, videoTitle: '', videoId: '', videoDuration: '' });
-    setSelectedChannel({ ...selectedChannel, playlists: updatedPlaylists } as any);
-  };
-
-  return (
-    <div className="p-6 md:p-12">
-      <div className="flex items-center justify-between mb-10 pb-6 border-b dark:border-white/5 transition-all">
-        <div>
-          <h1 className="text-3xl font-black">NIMCET Master Console</h1>
-          <p className="text-slate-500 text-sm">Real-time Cloud Management</p>
-        </div>
-        <div className="flex gap-4">
-          <button 
-            onClick={seedInitialData} 
-            disabled={isSeeding}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-xl font-bold shadow-lg shadow-indigo-500/20 flex items-center gap-2 transition-all disabled:opacity-50"
-          >
-            <Database size={18} /> {isSeeding ? "Restoring..." : "Restore Initial Channels"}
-          </button>
-          <button 
-             onClick={async () => {
-               if(confirm("DANGER: This will delete ALL channels from cloud forever. Are you sure?")) {
-                  const batch = writeBatch(db);
-                  channels.forEach(c => batch.delete(doc(db, "channels", c.id)));
-                  await batch.commit();
-                  alert("Cloud database cleared!");
-               }
-             }}
-             className="bg-slate-200 dark:bg-white/5 hover:bg-rose-500 hover:text-white px-4 py-2 rounded-xl font-bold text-xs transition-all"
-           >
-             Clear Database
-           </button>
-           <button onClick={onExit} className="bg-rose-500 hover:bg-rose-600 text-white px-6 py-2 rounded-xl font-bold shadow-lg shadow-rose-500/20 transition-all">Exit Console</button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        {/* Left: Channels */}
-        <div className="lg:col-span-1 space-y-4">
-           <div className="flex items-center justify-between px-2">
-             <h2 className="font-black text-xl">CHANNELS</h2>
-             <button onClick={() => setIsAddingChannel(true)} className="p-2 bg-indigo-600 text-white rounded-lg"><Plus size={18} /></button>
-           </div>
-           
-           {isAddingChannel && (
-             <div className="p-6 bg-white dark:bg-[#0f111a] rounded-3xl border border-indigo-500/50 space-y-3 shadow-xl">
-                <input placeholder="Name" className="w-full bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-sm" value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
-                <input placeholder="Icon URL" className="w-full bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-sm" value={form.icon} onChange={e => setForm({...form, icon: e.target.value})} />
-                <input placeholder="Subscribers" className="w-full bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-sm" value={form.subscribers} onChange={e => setForm({...form, subscribers: e.target.value})} />
-                <div className="flex gap-2 pt-2">
-                  <button onClick={handleAddChannel} className="flex-1 bg-indigo-600 text-white py-2 rounded-xl font-bold">Add</button>
-                  <button onClick={() => setIsAddingChannel(false)} className="px-4 bg-slate-100 dark:bg-white/5 rounded-xl">X</button>
-                </div>
-             </div>
-           )}
-
-           <div className="space-y-3">
-             {channels.map(c => (
-               <div key={c.id} onClick={() => setSelectedChannel(c)} className={clsx("p-4 border rounded-2xl flex items-center justify-between cursor-pointer transition-all", selectedChannel?.id === c.id ? "bg-indigo-600 text-white border-transparent" : "bg-white dark:bg-[#0f111a] border-slate-200 dark:border-white/5")}>
-                 <div className="flex items-center gap-3">
-                   <img src={c.icon} className="w-10 h-10 rounded-full" />
-                   <div className="overflow-hidden w-32">
-                     <p className="font-bold text-sm truncate">{c.name}</p>
-                     <p className={clsx("text-[10px]", selectedChannel?.id === c.id ? "text-indigo-200" : "text-slate-500")}>{c.playlists.length} Playlists</p>
-                   </div>
-                 </div>
-                 <button onClick={(e) => { e.stopPropagation(); deleteChannel(c.id); }} className="p-2 hover:bg-rose-500/20 rounded-lg text-rose-400"><Trash2 size={16} /></button>
-               </div>
-             ))}
-           </div>
-        </div>
-
-        {/* Right: Detailed Edit */}
-        <div className="lg:col-span-2">
-           {selectedChannel ? (
-             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="p-8 bg-white dark:bg-[#0f111a] rounded-[2.5rem] border dark:border-white/5 shadow-xl">
-                   <h3 className="font-black text-2xl mb-6 flex items-center gap-2">Manage: <span className="text-indigo-500">{selectedChannel.name}</span></h3>
-                   
-                   <div className="space-y-6">
-                      <div className="bg-slate-50 dark:bg-white/5 p-6 rounded-3xl border dark:border-white/5">
-                        <h4 className="font-bold mb-4 text-sm text-indigo-500 uppercase tracking-widest">Add New Playlist</h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                           <input placeholder="Playlist Title" className="bg-white dark:bg-white/5 p-4 rounded-2xl outline-none border border-transparent focus:border-indigo-500 transition-all" value={form.playlistTitle} onChange={e => setForm({...form, playlistTitle: e.target.value})} />
-                           <input placeholder="Thumbnail URL" className="bg-white dark:bg-white/5 p-4 rounded-2xl outline-none border border-transparent focus:border-indigo-500 transition-all" value={form.playlistThumbnail} onChange={e => setForm({...form, playlistThumbnail: e.target.value})} />
-                        </div>
-                        <button onClick={addPlaylist} className="mt-4 w-full bg-indigo-600 text-white p-4 rounded-2xl font-bold flex items-center justify-center gap-2"><Plus size={20}/> Create Playlist</button>
-                      </div>
-
-                      <div className="space-y-4">
-                        <h4 className="font-bold text-sm text-slate-500 uppercase tracking-widest px-2">Existing Playlists</h4>
-                        {selectedChannel.playlists.map(p => (
-                          <div key={p.id} className="bg-slate-50 dark:bg-white/5 rounded-[2rem] p-6 border dark:border-white/10">
-                             <div className="flex justify-between items-start mb-6">
-                               <div className="flex gap-4">
-                                 <img src={p.thumbnail} className="w-24 aspect-video rounded-xl object-cover" />
-                                 <div>
-                                   <p className="font-bold">{p.title}</p>
-                                   <p className="text-xs text-slate-500">{p.videos.length} Videos</p>
-                                 </div>
-                               </div>
-                               <button className="text-rose-500 p-2"><Trash2 size={16} /></button>
-                             </div>
-
-                             <div className="space-y-3 bg-white dark:bg-black/20 p-4 rounded-2xl">
-                               <p className="text-[10px] font-black text-indigo-500 uppercase mb-2">Push New Video</p>
-                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                 <input placeholder="Video Title" className="bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-xs" value={form.videoTitle} onChange={e => setForm({...form, videoTitle: e.target.value})} />
-                                 <input placeholder="YouTube ID" className="bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-xs" value={form.videoId} onChange={e => setForm({...form, videoId: e.target.value})} />
-                                 <input placeholder="Duration (m:ss)" className="bg-slate-50 dark:bg-white/5 p-3 rounded-xl text-xs" value={form.videoDuration} onChange={e => setForm({...form, videoDuration: e.target.value})} />
-                               </div>
-                               <button onClick={() => addVideo(p.id)} className="w-full bg-slate-900 dark:bg-indigo-600 text-white py-2 rounded-xl text-xs font-bold mt-2">Add Video to List</button>
-                               
-                               <div className="mt-4 border-t dark:border-white/5 pt-4">
-                                  {p.videos.length > 0 && (
-                                     <div className="grid gap-2">
-                                       {p.videos.slice(-3).map(v => (
-                                         <div key={v.id} className="flex items-center justify-between bg-white dark:bg-white/5 p-2 rounded-lg">
-                                           <span className="text-[10px] truncate w-40">{v.title}</span>
-                                           <span className="text-[10px] text-slate-500">{v.id}</span>
-                                         </div>
-                                       ))}
-                                     </div>
-                                  )}
-                               </div>
-                             </div>
-                          </div>
-                        ))}
-                      </div>
-                   </div>
-                </div>
-             </div>
-           ) : (
-             <div className="h-[60vh] border-2 border-dashed border-slate-200 dark:border-white/10 rounded-[3rem] flex flex-col items-center justify-center text-slate-400">
-               <ExternalLink size={48} className="mb-4 opacity-20" />
-               <p className="font-bold">Select a channel to edit its database</p>
-             </div>
-           )}
-        </div>
-      </div>
     </div>
   );
 }
@@ -885,8 +1118,6 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
     };
   }, [activeVideo.id]);
 
-  // Wait, I removed the duplicate injection from here as it's now in App root
-
   return (
    <div className="h-full flex flex-col lg:flex-row overflow-hidden absolute inset-0 z-[200] bg-black">
        <div className="flex-1 flex flex-col bg-black relative min-h-0">
@@ -904,7 +1135,7 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
                </div>
                
                <div className="flex items-center gap-4 mt-8 pt-8 border-t border-slate-100 dark:border-white/5">
-                 <img src={activeChannel.icon} className="w-12 h-12 rounded-full" alt={activeChannel.name} />
+                 <img src={activeChannel.icon} referrerPolicy="no-referrer" className="w-12 h-12 rounded-full object-cover" alt={activeChannel.name} />
                  <div>
                    <p className="font-black text-sm md:text-base">{activeChannel.name}</p>
                    <p className="text-[10px] md:text-xs text-slate-500 uppercase font-bold tracking-widest">{activeChannel.subscribers} Subscribers</p>
