@@ -574,7 +574,7 @@ function App() {
   };
 
   return (
-    <div className="h-[100dvh] overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0a0c14] text-slate-900 dark:text-slate-100 font-sans transition-all duration-500 ease-in-out">
+    <div className="fixed inset-0 overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0a0c14] text-slate-900 dark:text-slate-100 font-sans transition-all duration-500 ease-in-out">
       {/* Header */}
       <header className="h-20 border-b border-slate-200 dark:border-white/5 bg-white/90 dark:bg-[#0f111a]/90 backdrop-blur-xl sticky top-0 z-[100] flex items-center justify-between px-4 md:px-8 transition-all duration-500">
         <div className="flex items-center gap-4">
