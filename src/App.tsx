@@ -798,7 +798,7 @@ function App() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-[#0a0c14] relative">
+        <main className={clsx("flex-1 bg-slate-50 dark:bg-[#0a0c14] relative", activeVideo && activePlaylist && activeChannel && !isAdminMode ? "overflow-hidden" : "overflow-y-auto")}>
           {isAdminMode ? (
             <Suspense fallback={<div className="p-12 text-center text-sm font-bold text-slate-400">Loading console...</div>}>
               <AdminPanel
@@ -1065,19 +1065,20 @@ function App() {
 
 function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoClick, onComplete, progressData }: any) {
   const playerRef = useRef<any>(null);
+  const playerHostRef = useRef<HTMLDivElement>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const handleFullscreenChange = () => {
       const fsElem = document.fullscreenElement || (document as any).webkitFullscreenElement || (document as any).mozFullScreenElement || (document as any).msFullscreenElement;
-      
-      // If something went fullscreen and it's our player area
       if (fsElem) {
         if (window.screen && window.screen.orientation && (window.screen.orientation as any).lock) {
           (window.screen.orientation as any).lock('landscape').catch(() => {});
         }
       } else {
         if (window.screen && window.screen.orientation && (window.screen.orientation as any).unlock) {
-          try { (window.screen.orientation as any).unlock(); } catch (e) {}
+          try { (window.screen.orientation as any).unlock(); } catch {}
         }
       }
     };
@@ -1095,35 +1096,42 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
     };
   }, []);
 
-
   useEffect(() => {
     let internalPlayer: any = null;
     let timeout: any = null;
+    let cancelled = false;
 
     const initPlayer = () => {
+      if (cancelled) return;
       if (!(window as any).YT || !(window as any).YT.Player) {
         timeout = setTimeout(initPlayer, 100);
         return;
       }
 
-      const container = document.getElementById('youtube-player');
-      if (!container) {
+      const host = playerHostRef.current;
+      if (!host) {
         timeout = setTimeout(initPlayer, 100);
         return;
       }
 
-      internalPlayer = new (window as any).YT.Player('youtube-player', {
+      host.innerHTML = '';
+      const playerEl = document.createElement('div');
+      playerEl.style.width = '100%';
+      playerEl.style.height = '100%';
+      host.appendChild(playerEl);
+
+      internalPlayer = new (window as any).YT.Player(playerEl, {
         height: '100%',
         width: '100%',
         videoId: activeVideo.id,
-        playerVars: { 'autoplay': 1, 'rel': 0, 'modestbranding': 1, 'playsinline': 1 },
+        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, fs: 1 },
         events: {
-          'onStateChange': (event: any) => {
-             if (event.data === 0) {
-                onComplete(activeVideo.id);
-             }
-          }
-        }
+          onStateChange: (event: any) => {
+            if (event.data === 0) {
+              onCompleteRef.current(activeVideo.id);
+            }
+          },
+        },
       });
       playerRef.current = internalPlayer;
     };
@@ -1131,45 +1139,33 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
     initPlayer();
 
     return () => {
+      cancelled = true;
       if (timeout) clearTimeout(timeout);
       if (internalPlayer && internalPlayer.destroy) {
-        try { internalPlayer.destroy(); } catch(e) {}
+        try { internalPlayer.destroy(); } catch {}
+      }
+      if (playerHostRef.current) {
+        playerHostRef.current.innerHTML = '';
       }
     };
   }, [activeVideo.id]);
 
   return (
-   <div className="h-full flex flex-col lg:flex-row overflow-hidden absolute inset-0 z-[200] bg-black">
+   <div className="h-full flex flex-col lg:flex-row overflow-hidden bg-black">
        <div className="flex-1 flex flex-col bg-black relative min-h-0">
-          <div className="w-full aspect-video bg-black flex items-center justify-center overflow-hidden flex-shrink-0" key={activeVideo.id}>
-             <div 
-                className="w-full h-full shadow-2xl"
-                dangerouslySetInnerHTML={{ __html: '<div id="youtube-player" style="width:100%; height:100%;"></div>' }}
-             />
+          <div className="w-full aspect-video bg-black flex items-center justify-center overflow-hidden flex-shrink-0">
+             <div ref={playerHostRef} className="w-full h-full shadow-2xl" />
           </div>
-         <div className="flex-1 p-5 md:p-10 bg-white dark:bg-[#0f111a] border-t border-slate-200 dark:border-white/5 overflow-y-auto">
+         <div className="p-4 md:p-6 bg-white dark:bg-[#0f111a] border-t border-slate-200 dark:border-white/5 flex-shrink-0">
             <div className="max-w-4xl">
-               <h1 className="text-lg md:text-2xl font-black leading-tight break-words mb-4">{activeVideo.title}</h1>
-               <div className={clsx("inline-flex w-fit px-4 py-1.5 rounded-full font-black text-[10px] md:text-sm items-center gap-2", progressData[activePlaylist.id]?.watched?.includes(activeVideo.id) ? "bg-emerald-500/10 text-emerald-500" : "bg-slate-100 dark:bg-white/5 text-slate-500")}>
+               <h1 className="text-base md:text-2xl font-black leading-tight break-words mb-3">{activeVideo.title}</h1>
+               <div className={clsx("inline-flex w-fit px-4 py-1.5 rounded-full font-black text-[10px] md:text-xs items-center gap-2", progressData[activePlaylist.id]?.watched?.includes(activeVideo.id) ? "bg-emerald-500/10 text-emerald-500" : "bg-slate-100 dark:bg-white/5 text-slate-500")}>
                  {progressData[activePlaylist.id]?.watched?.includes(activeVideo.id) ? <><CheckCircle2 size={14} /> COMPLETED</> : "AUTO-COMPLETES AT END"}
                </div>
-               
-               <div className="flex items-center gap-4 mt-8 pt-8 border-t border-slate-100 dark:border-white/5">
-                 <img src={activeChannel.icon} referrerPolicy="no-referrer" className="w-12 h-12 rounded-full object-cover" alt={activeChannel.name} />
-                 <div>
-                   <p className="font-black text-sm md:text-base">{activeChannel.name}</p>
-                   <p className="text-[10px] md:text-xs text-slate-500 uppercase font-bold tracking-widest">{activeChannel.subscribers} Subscribers</p>
-                 </div>
-               </div>
-               <footer className="mt-12 pt-6 border-t border-slate-200 dark:border-white/5 text-center">
-                 <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">
-                   Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
-                 </p>
-               </footer>
             </div>
          </div>
        </div>
-       <div className="w-full h-[45vh] lg:h-full lg:w-96 bg-white dark:bg-[#0f111a] border-l border-slate-200 dark:border-white/5 flex flex-col flex-shrink-0">
+       <div className="w-full flex-1 lg:h-full lg:w-96 lg:flex-none bg-white dark:bg-[#0f111a] border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/5 flex flex-col min-h-0">
           <div className="p-4 border-b border-slate-200 dark:border-white/5 bg-white dark:bg-[#0f111a] z-10 flex items-center justify-between">
             <h3 className="font-black text-xs tracking-widest text-slate-400">UP NEXT</h3>
             <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">{activePlaylist.videos.length} Lectures</span>
