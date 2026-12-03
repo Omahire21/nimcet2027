@@ -574,7 +574,7 @@ function App() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50 dark:bg-[#0a0c14] text-slate-900 dark:text-slate-100 font-sans transition-all duration-500 ease-in-out">
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-slate-50 dark:bg-[#0a0c14] text-slate-900 dark:text-slate-100 font-sans transition-all duration-500 ease-in-out">
       {/* Header */}
       <header className="h-20 border-b border-slate-200 dark:border-white/5 bg-white/90 dark:bg-[#0f111a]/90 backdrop-blur-xl sticky top-0 z-[100] flex items-center justify-between px-4 md:px-8 transition-all duration-500">
         <div className="flex items-center gap-4">
@@ -798,7 +798,7 @@ function App() {
         </aside>
 
         {/* Main Content */}
-        <main className={clsx("flex-1 bg-slate-50 dark:bg-[#0a0c14] relative", activeVideo && activePlaylist && activeChannel && !isAdminMode ? "overflow-hidden" : "overflow-y-auto")}>
+        <main className={clsx("flex-1 min-h-0 bg-slate-50 dark:bg-[#0a0c14] relative", activeVideo && activePlaylist && activeChannel && !isAdminMode ? "overflow-hidden" : "overflow-y-auto")}>
           {isAdminMode ? (
             <Suspense fallback={<div className="p-12 text-center text-sm font-bold text-slate-400">Loading console...</div>}>
               <AdminPanel
@@ -1152,20 +1152,17 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
 
   return (
    <div className="h-full flex flex-col lg:flex-row overflow-hidden bg-black">
-       <div className="flex-1 flex flex-col bg-black relative min-h-0">
+       <div className="flex-shrink-0 lg:flex-1 flex flex-col bg-black relative min-h-0 overflow-hidden">
           <div className="w-full aspect-video bg-black flex items-center justify-center overflow-hidden flex-shrink-0">
              <div ref={playerHostRef} className="w-full h-full shadow-2xl" />
           </div>
-         <div className="p-4 md:p-6 bg-white dark:bg-[#0f111a] border-t border-slate-200 dark:border-white/5 flex-shrink-0">
+         <div className="p-4 md:p-6 bg-white dark:bg-[#0f111a] border-t border-slate-200 dark:border-white/5 flex-shrink-0 overflow-hidden">
             <div className="max-w-4xl">
-               <h1 className="text-base md:text-2xl font-black leading-tight break-words mb-3">{activeVideo.title}</h1>
-               <div className={clsx("inline-flex w-fit px-4 py-1.5 rounded-full font-black text-[10px] md:text-xs items-center gap-2", progressData[activePlaylist.id]?.watched?.includes(activeVideo.id) ? "bg-emerald-500/10 text-emerald-500" : "bg-slate-100 dark:bg-white/5 text-slate-500")}>
-                 {progressData[activePlaylist.id]?.watched?.includes(activeVideo.id) ? <><CheckCircle2 size={14} /> COMPLETED</> : "AUTO-COMPLETES AT END"}
-               </div>
+               <h1 className="text-base md:text-2xl font-black leading-tight break-words">{activeVideo.title}</h1>
             </div>
          </div>
        </div>
-       <div className="w-full flex-1 lg:h-full lg:w-96 lg:flex-none bg-white dark:bg-[#0f111a] border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/5 flex flex-col min-h-0">
+       <div className="w-full flex-1 lg:h-full lg:w-96 lg:flex-none bg-white dark:bg-[#0f111a] border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/5 flex flex-col min-h-0 overflow-hidden">
           <div className="p-4 border-b border-slate-200 dark:border-white/5 bg-white dark:bg-[#0f111a] z-10 flex items-center justify-between">
             <h3 className="font-black text-xs tracking-widest text-slate-400">UP NEXT</h3>
             <span className="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">{activePlaylist.videos.length} Lectures</span>
