@@ -142,6 +142,23 @@ function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const notificationsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isProfileOpen && !isNotificationsOpen) return;
+    const handleOutsideClick = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (isProfileOpen && profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+        setIsProfileOpen(false);
+      }
+      if (isNotificationsOpen && notificationsMenuRef.current && !notificationsMenuRef.current.contains(target)) {
+        setIsNotificationsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsideClick);
+    return () => document.removeEventListener('pointerdown', handleOutsideClick);
+  }, [isProfileOpen, isNotificationsOpen]);
 
 
   const syncActiveSelections = useCallback((updatedChannels: Channel[]) => {
@@ -687,7 +704,7 @@ function App() {
             )}
           </button>
           
-          <div className="relative">
+          <div className="relative" ref={notificationsMenuRef}>
             <button onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setUnreadNotifications(0); }} className={clsx("p-2 rounded-full transition-colors relative", isNotificationsOpen ? "bg-indigo-50 dark:bg-indigo-900/40 text-indigo-500" : "hover:bg-slate-200 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400")}>
               <Bell size={20} />
               {unreadNotifications > 0 && (
@@ -747,7 +764,7 @@ function App() {
             </AnimatePresence>
           </div>
 
-          <div className="relative">
+          <div className="relative" ref={profileMenuRef}>
             <button onClick={() => setIsProfileOpen(!isProfileOpen)} className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 via-indigo-600 to-indigo-700 flex items-center justify-center font-bold text-white shadow-lg overflow-hidden active:scale-95 transition-transform">
               {user ? <img src={user.avatar} className="w-full h-full object-cover" referrerPolicy="no-referrer" alt="" /> : <User size={18} />}
             </button>
