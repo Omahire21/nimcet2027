@@ -1105,7 +1105,49 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
   useEffect(() => {
     let internalPlayer: any = null;
     let timeout: any = null;
+    let saveInterval: number | null = null;
     let cancelled = false;
+
+    const readSavedTimestamp = (videoId: string): number => {
+      try {
+        const raw = localStorage.getItem('nimcet_timestamps_v1');
+        if (!raw) return 0;
+        const map = JSON.parse(raw) as Record<string, number>;
+        const val = Number(map[videoId] || 0);
+        return val >= 5 ? Math.floor(val) : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const writeSavedTimestamp = (videoId: string, seconds: number) => {
+      try {
+        const raw = localStorage.getItem('nimcet_timestamps_v1');
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        if (seconds <= 0) {
+          delete map[videoId];
+        } else {
+          map[videoId] = Math.floor(seconds);
+        }
+        localStorage.setItem('nimcet_timestamps_v1', JSON.stringify(map));
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+
+    const flushCurrentTime = () => {
+      if (!internalPlayer || typeof internalPlayer.getCurrentTime !== 'function') return;
+      try {
+        const t = Number(internalPlayer.getCurrentTime() || 0);
+        if (t >= 5) {
+          writeSavedTimestamp(activeVideo.id, t);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+
+    const startSec = readSavedTimestamp(activeVideo.id);
 
     const initPlayer = () => {
       if (cancelled) return;
@@ -1130,23 +1172,65 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
         height: '100%',
         width: '100%',
         videoId: activeVideo.id,
-        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, fs: 1 },
+        playerVars: {
+          autoplay: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1,
+          fs: 1,
+          ...(startSec >= 5 ? { start: startSec } : {}),
+        },
         events: {
+          onReady: (event: any) => {
+            try {
+              const dur = Number(event.target.getDuration() || 0);
+              if (dur > 0 && startSec >= dur - 10) {
+                event.target.seekTo(0, true);
+                writeSavedTimestamp(activeVideo.id, 0);
+              }
+              if (typeof event.target.playVideo === 'function') {
+                event.target.playVideo();
+              }
+            } catch {
+              // Ignore
+            }
+          },
           onStateChange: (event: any) => {
-            if (event.data === 0) {
+            if (event.data === 2) {
+              flushCurrentTime();
+            } else if (event.data === 0) {
+              writeSavedTimestamp(activeVideo.id, 0);
               onCompleteRef.current(activeVideo.id);
             }
           },
         },
       });
       playerRef.current = internalPlayer;
+
+      saveInterval = window.setInterval(() => {
+        if (internalPlayer && typeof internalPlayer.getPlayerState === 'function') {
+          try {
+            if (internalPlayer.getPlayerState() === 1) {
+              flushCurrentTime();
+            }
+          } catch {
+            // Ignore
+          }
+        }
+      }, 3000);
     };
+
+    const handleBeforeUnload = () => flushCurrentTime();
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
     initPlayer();
 
     return () => {
       cancelled = true;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (timeout) clearTimeout(timeout);
+      if (saveInterval) window.clearInterval(saveInterval);
+      flushCurrentTime();
       if (internalPlayer && internalPlayer.destroy) {
         try { internalPlayer.destroy(); } catch {}
       }
