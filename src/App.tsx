@@ -782,7 +782,7 @@ function App() {
           <div className="px-6 pb-4">
             <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Learning Channels</h2>
           </div>
-          <nav className="flex-1 space-y-1 px-3">
+          <nav className="flex-1 space-y-1 px-3 overflow-y-auto">
             {channels.map(channel => (
               <button key={channel.id} onClick={() => { setActiveChannel(channel); setActivePlaylist(null); setActiveVideo(null); }} className={clsx("w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all", activeChannel?.id === channel.id ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-white/5")}>
                 <img src={channel.icon} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full object-cover" />
@@ -790,6 +790,11 @@ function App() {
               </button>
             ))}
           </nav>
+          <div className="px-6 pt-4 mt-2 border-t border-slate-200 dark:border-white/5">
+            <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+              Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
+            </p>
+          </div>
         </aside>
 
         {/* Main Content */}
@@ -865,6 +870,11 @@ function App() {
                     </div>
                   ))}
                </div>
+               <footer className="mt-12 pt-6 border-t border-slate-200 dark:border-white/5 text-center">
+                 <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                   Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
+                 </p>
+               </footer>
             </div>
           ) : activeChannel ? (
             <div className="p-6 md:p-12 max-w-7xl mx-auto">
@@ -903,6 +913,11 @@ function App() {
                     </div>
                   ))}
                </div>
+               <footer className="mt-12 pt-6 border-t border-slate-200 dark:border-white/5 text-center">
+                 <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                   Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
+                 </p>
+               </footer>
             </div>
           ) : isLoading ? (
             <div className="h-full flex items-center justify-center">
@@ -1027,13 +1042,18 @@ function App() {
                 <span className="text-2xl font-black">NIMCET<span className="text-indigo-600">2027</span></span>
                 <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-white/5 rounded-full"><X /></button>
               </div>
-              <div className="space-y-4 overflow-y-auto flex-1 px-4 pb-10 custom-scrollbar overflow-x-hidden">
+              <div className="space-y-4 overflow-y-auto flex-1 px-4 pb-6 custom-scrollbar overflow-x-hidden">
                 {channels.map(c => (
                   <button key={c.id} onClick={() => { setActiveChannel(c); setActivePlaylist(null); setActiveVideo(null); setIsMobileMenuOpen(false); }} className={clsx("w-full flex items-center gap-4 p-4 rounded-2xl font-bold transition-all", activeChannel?.id === c.id ? "bg-indigo-600 text-white shadow-xl" : "bg-slate-50 dark:bg-white/5 text-slate-500")}>
                     <img src={c.icon} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover" />
                     <span className="truncate">{c.name}</span>
                   </button>
                 ))}
+              </div>
+              <div className="px-6 py-4 border-t border-slate-200 dark:border-white/5 text-center">
+                <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                  Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
+                </p>
               </div>
             </motion.aside>
           </>
@@ -1141,6 +1161,11 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
                    <p className="text-[10px] md:text-xs text-slate-500 uppercase font-bold tracking-widest">{activeChannel.subscribers} Subscribers</p>
                  </div>
                </div>
+               <footer className="mt-12 pt-6 border-t border-slate-200 dark:border-white/5 text-center">
+                 <p className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                   Developed by <span className="text-indigo-600 dark:text-indigo-400 font-bold">Om Ahire</span>
+                 </p>
+               </footer>
             </div>
          </div>
        </div>
