@@ -1207,6 +1207,19 @@ function VideoPlayerView({ activeVideo, activePlaylist, activeChannel, onVideoCl
               }
               if (typeof event.target.playVideo === 'function') {
                 event.target.playVideo();
+                // Fallback for strict mobile/browser autoplay policies if unmuted autoplay is blocked
+                window.setTimeout(() => {
+                  if (cancelled) return;
+                  try {
+                    const state = event.target.getPlayerState?.();
+                    if (state !== 1 && state !== 3) {
+                      event.target.mute?.();
+                      event.target.playVideo?.();
+                    }
+                  } catch {
+                    // Ignore
+                  }
+                }, 450);
               }
             } catch {
               // Ignore
