@@ -2365,15 +2365,9 @@ export const channelsData: Channel[] = [
       {
         "id": "PLW0IwdnohveU",
         "title": "NIMCET 2027 English Complete Preparation | Kriti Ma'am",
-        "thumbnail": "https://i.ytimg.com/vi/rJh3fNXdKLM/hqdefault.jpg",
-        "videoCount": 28,
+        "thumbnail": "https://i.ytimg.com/vi/_fjzrU-LODk/hqdefault.jpg",
+        "videoCount": 27,
         "videos": [
-          {
-            "id": "rJh3fNXdKLM",
-            "title": "NIMCET 2027 English | Articles in One Shot 🔥 | Project NIT | English Class 1",
-            "thumbnail": "https://i.ytimg.com/vi/rJh3fNXdKLM/hqdefault.jpg",
-            "duration": "43:33"
-          },
           {
             "id": "_fjzrU-LODk",
             "title": "NIMCET 2027 English Grammar | 10 Most Important Grammar Rules | Class 26 | Complete Preparation",
@@ -2541,57 +2535,9 @@ export const channelsData: Channel[] = [
       {
         "id": "PLZgxAAnv08H0",
         "title": "NIMCET 2027 Complete Computer Preparation | Shashank Sir",
-        "thumbnail": "https://i.ytimg.com/vi/f5WAEnLs2fw/hqdefault.jpg",
-        "videoCount": 90,
+        "thumbnail": "https://i.ytimg.com/vi/MYcV8ucB-fw/hqdefault.jpg",
+        "videoCount": 82,
         "videos": [
-          {
-            "id": "f5WAEnLs2fw",
-            "title": "NIMCET 2027 Preparation | Python Practice Questions | Programming Fundamentals | Project NIT Class 8",
-            "thumbnail": "https://i.ytimg.com/vi/f5WAEnLs2fw/hqdefault.jpg",
-            "duration": "Upcoming"
-          },
-          {
-            "id": "B0t26bF9yJs",
-            "title": "NIMCET 2027 Preparation | Introduction to Python | Programming Fundamentals | Project NIT Class 6",
-            "thumbnail": "https://i.ytimg.com/vi/B0t26bF9yJs/hqdefault.jpg",
-            "duration": "58:08"
-          },
-          {
-            "id": "SExUNKo1kDM",
-            "title": "NIMCET 2027 Computer Science 🔥 | Tokens & Data Types in Python | Project NIT Class 7",
-            "thumbnail": "https://i.ytimg.com/vi/SExUNKo1kDM/hqdefault.jpg",
-            "duration": "1:05:45"
-          },
-          {
-            "id": "ndeoIhTgo08",
-            "title": "NIMCET 2027 Computer Science | MySQL Mock Test & PYQs | Database Fundamentals Project NIT | Class 5",
-            "thumbnail": "https://i.ytimg.com/vi/ndeoIhTgo08/hqdefault.jpg",
-            "duration": "56:02"
-          },
-          {
-            "id": "_ihCSpEsX-Y",
-            "title": "NIMCET 2027 | Database Fundamentals Doubt Session & PYQs | Project NIT | Class 4",
-            "thumbnail": "https://i.ytimg.com/vi/_ihCSpEsX-Y/hqdefault.jpg",
-            "duration": "1:04:56"
-          },
-          {
-            "id": "5eKESJ-YbHw",
-            "title": "NIMCET 2027 Computer Science | DDL Commands in DBMS 🔥 | Project NIT | Class 3",
-            "thumbnail": "https://i.ytimg.com/vi/5eKESJ-YbHw/hqdefault.jpg",
-            "duration": "1:01:17"
-          },
-          {
-            "id": "Uu4GBMGaxCs",
-            "title": "NIMCET 2027 Computer Science | DDL Commands in DBMS 🔥 | Project NIT | Class 2",
-            "thumbnail": "https://i.ytimg.com/vi/Uu4GBMGaxCs/hqdefault.jpg",
-            "duration": "1:03:00"
-          },
-          {
-            "id": "tej3_G5d_t0",
-            "title": "NIMCET 2027 Computer Science | DDL Commands in DBMS 🔥 | Project NIT | Class 1",
-            "thumbnail": "https://i.ytimg.com/vi/tej3_G5d_t0/hqdefault.jpg",
-            "duration": "1:04:44"
-          },
           {
             "id": "MYcV8ucB-fw",
             "title": "NIMCET 2027 Computer Awareness Mock Test 1 🔥 | Topic Wise Mock Test | Class 81",
