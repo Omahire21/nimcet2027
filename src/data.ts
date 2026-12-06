@@ -2908,7 +2908,7 @@ export const channelsData: Channel[] = [
             "id": "75RDRhl7gCM",
             "title": "NIMCET 2027 Measuring Units of Memory | Computer Software | Class 21",
             "thumbnail": "https://i.ytimg.com/vi/75RDRhl7gCM/hqdefault.jpg",
-            "duration": "1:07:20"
+            "duration": "1:07:21"
           },
           {
             "id": "IHICOvoYSUM",
