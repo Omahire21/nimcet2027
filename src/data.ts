@@ -2824,7 +2824,7 @@ export const channelsData: Channel[] = [
             "id": "FK-fFIVgh24",
             "title": "NIMCET 2027 Data Representation | IBinary & Decimal Numbers | Class 34",
             "thumbnail": "https://i.ytimg.com/vi/FK-fFIVgh24/hqdefault.jpg",
-            "duration": "58:15"
+            "duration": "58:16"
           },
           {
             "id": "s7GL1q8V0jY",
