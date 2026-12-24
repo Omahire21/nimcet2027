@@ -4500,7 +4500,7 @@ export const channelsData: Channel[] = [
         "id": "PLxCzCOWd7aiFAN6I8CuViBuCdJgiOkT2Y",
         "title": "DBMS (Gate Smashers)",
         "thumbnail": "https://i.ytimg.com/vi/kBdlM6hNDAE/hqdefault.jpg",
-        "videoCount": 140,
+        "videoCount": 141,
         "videos": [
           {
             "id": "kBdlM6hNDAE",
@@ -5341,6 +5341,12 @@ export const channelsData: Channel[] = [
             "title": "Lec-140: Data Cleaning using SQL Functions with examples",
             "thumbnail": "https://i.ytimg.com/vi/JAkLCSGMRgE/hqdefault.jpg",
             "duration": "7:19"
+          },
+          {
+            "id": "B_AtCKnt2tc",
+            "title": "Insertion in B+ Tree | Complete Explanation with Examples",
+            "thumbnail": "https://i.ytimg.com/vi/B_AtCKnt2tc/hqdefault.jpg",
+            "duration": "13:01"
           }
         ]
       },
