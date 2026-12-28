@@ -7504,7 +7504,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "YrW77YPQAZw",
-            "title": "Burp Suite Full Tutorial with Practical in 2 Hours (For Beginners) - 2025",
+            "title": "Burp Suite Full Tutorial with Practical in 2 Hours (For Beginners)",
             "thumbnail": "https://i.ytimg.com/vi/YrW77YPQAZw/hqdefault.jpg",
             "duration": "1:42:31"
           },
@@ -7522,13 +7522,13 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "xYc4Tp-Rt8w",
-            "title": "Ethical Hacking Full Course for Beginners to Pro in 3 Hours [Part-2] 🔥 - 2025 Edition",
+            "title": "Ethical Hacking Full Course for Beginners to Pro in 3 Hours [Part-2] 🔥 - New Edition",
             "thumbnail": "https://i.ytimg.com/vi/xYc4Tp-Rt8w/hqdefault.jpg",
             "duration": "3:52:44"
           },
           {
             "id": "cKEf8H9cQGM",
-            "title": "Ethical Hacking Full Course for Beginners in 5 Hours [Part-1] 🔥 - 2025 Edition",
+            "title": "Ethical Hacking Full Course for Beginners in 5 Hours [Part-1] 🔥 - Updated Edition",
             "thumbnail": "https://i.ytimg.com/vi/cKEf8H9cQGM/hqdefault.jpg",
             "duration": "5:03:23"
           },
@@ -7560,7 +7560,7 @@ export const channelsData: Channel[] = [
         "videos": [
           {
             "id": "yywMI4pQbbc",
-            "title": "What is Cyber Security & What to Learn to Become a Cyber Analyst (Full Guide) | 2025",
+            "title": "What is Cyber Security & What to Learn to Become a Cyber Analyst (Full Guide)",
             "thumbnail": "https://i.ytimg.com/vi/yywMI4pQbbc/hqdefault.jpg",
             "duration": "5:28"
           },
@@ -7692,7 +7692,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "4dqFc2qBdEA",
-            "title": "Top 8 Ethical Hacking Tools You Need to Know About in 20225",
+            "title": "Top 8 Ethical Hacking Tools You Need to Know About in 2027",
             "thumbnail": "https://i.ytimg.com/vi/4dqFc2qBdEA/hqdefault.jpg",
             "duration": "4:52"
           },
@@ -7894,13 +7894,13 @@ export const channelsData: Channel[] = [
         "videos": [
           {
             "id": "cKEf8H9cQGM",
-            "title": "Ethical Hacking Full Course for Beginners in 5 Hours [Part-1] 🔥 - 2025 Edition",
+            "title": "Ethical Hacking Full Course for Beginners in 5 Hours [Part-1] 🔥 - Updated Edition",
             "thumbnail": "https://i.ytimg.com/vi/cKEf8H9cQGM/hqdefault.jpg",
             "duration": "5:03:23"
           },
           {
             "id": "xYc4Tp-Rt8w",
-            "title": "Ethical Hacking Full Course for Beginners to Pro in 3 Hours [Part-2] 🔥 - 2025 Edition",
+            "title": "Ethical Hacking Full Course for Beginners to Pro in 3 Hours [Part-2] 🔥 - New Edition",
             "thumbnail": "https://i.ytimg.com/vi/xYc4Tp-Rt8w/hqdefault.jpg",
             "duration": "3:52:44"
           },
@@ -8194,7 +8194,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "NLGIvLfUV5A",
-            "title": "FASTEST & EASY way to become a Cyber Analyst & get a JOB - 2025 Updated",
+            "title": "FASTEST & EASY way to become a Cyber Analyst & get a JOB",
             "thumbnail": "https://i.ytimg.com/vi/NLGIvLfUV5A/hqdefault.jpg",
             "duration": "6:18"
           },
@@ -8212,7 +8212,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "6xaAzxRE4Vk",
-            "title": "AI के Free Feature से सीखो HACKING🔥| Learn Hacking with AI for FREE [2025]",
+            "title": "AI के Free Feature से सीखो HACKING🔥| Learn Hacking with AI for FREE",
             "thumbnail": "https://i.ytimg.com/vi/6xaAzxRE4Vk/hqdefault.jpg",
             "duration": "4:45"
           },
@@ -8272,7 +8272,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "xsZsQZbWxg8",
-            "title": "16 FREE Courses EVERY Hacker Must Do! (2025)",
+            "title": "16 FREE Courses EVERY Hacker Must Do!",
             "thumbnail": "https://i.ytimg.com/vi/xsZsQZbWxg8/hqdefault.jpg",
             "duration": "8:05"
           },
@@ -8296,7 +8296,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "--sCK1G2iRc",
-            "title": "Top 5 Hacking GUI Tools You Must Know in 2025",
+            "title": "Top 5 Hacking GUI Tools You Must Know in 2027",
             "thumbnail": "https://i.ytimg.com/vi/--sCK1G2iRc/hqdefault.jpg",
             "duration": "14:19"
           },
@@ -8328,7 +8328,7 @@ export const channelsData: Channel[] = [
         "videos": [
           {
             "id": "hY_gzrTMn3U",
-            "title": "[NEW] Burp Suite Course for Beginners Friendly - 2024",
+            "title": "[NEW] Burp Suite Course for Beginners Friendly",
             "thumbnail": "https://i.ytimg.com/vi/hY_gzrTMn3U/hqdefault.jpg",
             "duration": "4:19"
           },
@@ -8400,7 +8400,7 @@ export const channelsData: Channel[] = [
           },
           {
             "id": "YrW77YPQAZw",
-            "title": "Burp Suite Full Tutorial with Practical in 2 Hours (For Beginners) - 2025",
+            "title": "Burp Suite Full Tutorial with Practical in 2 Hours (For Beginners)",
             "thumbnail": "https://i.ytimg.com/vi/YrW77YPQAZw/hqdefault.jpg",
             "duration": "1:42:31"
           },
